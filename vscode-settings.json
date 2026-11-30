@@ -1,0 +1,16 @@
+{
+  "files.autoSave": "afterDelay",
+  "workbench.editor.enablePreview": false,
+  "files.exclude": {
+    ".git": true,
+    ".devcontainer": true,
+    ".github": true,
+    ".claude": true,
+    ".vscode": true,
+    ".gitignore": true,
+    "scripts": true,
+    ".knowvel": true,
+    "README.md": true,
+    "CLAUDE.md": true
+  }
+}
