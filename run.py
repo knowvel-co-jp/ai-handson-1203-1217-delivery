@@ -6,8 +6,11 @@
     ~/.claude/CLAUDE.md         … claude/CLAUDE.md で上書き
     ~/.claude/settings.json     … claude/settings.json で上書き
     .vscode/settings.json       … vscode-settings.json で上書き
+    ~/.local/bin/sos            … support.sh を呼ぶだけの短いコマンドを置く（学生がターミナルで `sos` と打つ）
     .knowvel/server.mjs         … server.mjs で上書きして、コミットする（接続時に node --watch で起動しているので、自動的に起動し直す）
     .git/info/exclude の中の Knowvel の区画 … git-exclude.txt で上書き（コミットしないものの一覧）
+  作る場所のフォルダー（FOLDERS。今は 美術館の資料/ だけ）
+    ・無ければ空で作る。あれば中身に触らない（git は空のフォルダーを残せないため、毎回確かめる）
   作る場所の初期ファイル（starter/ にあるもの。基本は index.html だけ）
     ・Knowvel が配った版（starter.json の history か、今の版）と中身が同じなら、今の版に替える
     ・学生が変えていたら触らない
@@ -272,6 +275,20 @@ def vscode():
     log(f"VS Code の設定: {'更新した' if changed else '変更なし'}")
 
 
+def commands():
+    """学生がターミナルで打つ短いコマンド。~/.local/bin はターミナルの PATH に最初から入っている（フォルダーはここで作る）。
+    bash の組み込みの help とぶつからない名前にする"""
+    dest = HOME / ".local" / "bin" / "sos"
+    body = (
+        "#!/usr/bin/env bash\n"
+        "# Knowvel のサポート用のトンネル。Knowvel が起動・接続のたびに置き直す\n"
+        f'exec bash "{HERE / "support.sh"}" "$@"\n'
+    )
+    changed = put(dest, body)
+    dest.chmod(0o755)
+    log(f"コマンド（sos）: {'置いた' if changed else '変更なし'}")
+
+
 def git_exclude():
     """.git/info/exclude（このリポジトリの中だけで効く、コミットしないものの一覧）の Knowvel の区画を書き直す"""
     if not (WORKSPACE / ".git").exists():
@@ -289,6 +306,31 @@ def git_exclude():
         count=1,
     ).rstrip("\n")
     put(file, (kept + "\n" if kept else "") + f"{start}\n{ours}\n{end}\n")
+
+
+# ---- 作る場所のフォルダー --------------------------------------------------
+
+
+# 学生が資料を入れる先として、作る場所に先に用意しておくフォルダー（空で作る。中身は配らない）
+FOLDERS = ["美術館の資料"]
+
+
+def folders():
+    """FOLDERS のフォルダーが無ければ、空で作る。あれば中身に触らない。
+    同じ名前のファイルやリンクがあるときは、消さずにそのままにする"""
+    made, skipped = [], []
+    for name in FOLDERS:
+        path = WORKSPACE / name
+        if path.is_symlink() or (path.exists() and not path.is_dir()):
+            skipped.append(name)
+            continue
+        if not path.exists():
+            path.mkdir(parents=True, exist_ok=True)
+            made.append(name)
+    log(
+        f"フォルダー: 作った {','.join(made) or 'なし'}"
+        + (f" / フォルダーではないため作らない {','.join(skipped)}" if skipped else "")
+    )
 
 
 # ---- 作る場所の初期ファイル ------------------------------------------------
@@ -429,13 +471,13 @@ def starters():
         paths, "初期状態を更新" + (f"（初期化：{reset_id}）" if recorded else "")
     ):
         log("初期ファイル: 自動のコミットに失敗した（次の起動でもう一度試す）")
-    # 学生が START.md で確かめる初期化の状態（run.sh が START.md に書く）。合図が空なら何も出さない。細かい理由はログに出す
-    if reset_id is None:
-        reset_status = ""
-    elif resetting and held:
-        reset_status = f"初期化 {reset_id}：まだです。このタブを開き直してください（直らなければ、近くのスタッフに声をかけてください）"
+    # 学生が START.md で確かめる値：このリポジトリで済んだ、いちばん新しい初期化の合図（run.sh が START.md に書く）。
+    # 保留して済んでいなければ、前に済んだ合図が出る（スクリーンと見比べると違いが分かる）。どれも済んでいなければ何も出さない。
+    # 細かい理由はログに出す
+    if reset_id is not None and not (resetting and held):
+        reset_status = reset_id
     else:
-        reset_status = f"初期化 {reset_id}：済み"
+        reset_status = done[-1] if done else ""
     put(KNOWVEL_HOME / "reset-status.txt", reset_status + "\n")
     log(
         "初期ファイル: "
@@ -456,7 +498,9 @@ for name, fn in [
     ("サーバー", server),
     ("Claude Code", claude),
     ("VS Code", vscode),
+    ("コマンド", commands),
     ("git の除外", git_exclude),
+    ("フォルダー", folders),
     ("初期ファイル", starters),
 ]:
     try:
